@@ -1,0 +1,81 @@
+{
+  "name": "@pngdeity/opencode-orchestrator",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "OpenCode V2 plugin for single-session two-phase planner/executor orchestration",
+  "license": "MIT",
+  "author": "Nathan Somers",
+  "keywords": [
+    "opencode-plugin",
+    "orchestrator",
+    "planner",
+    "executor",
+    "opencode"
+  ],
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.0.0",
+    "@opentui/core": ">=0.6.6",
+    "@opentui/solid": ">=0.6.6",
+    "effect": "^4.0.0",
+    "solid-js": ">=1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "index.ts",
+    "server.ts",
+    "tui.tsx",
+    "src",
+    "!**/*.test.ts"
+  ],
+  "main": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./server": "./server.ts",
+    "./tui": "./tui.tsx"
+  },
+  "engines": {
+    "node": ">=24",
+    "opencode": ">=2.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pngdeity/opencode-orchestrator.git"
+  },
+  "homepage": "https://github.com/pngdeity/opencode-orchestrator#readme",
+  "bugs": {
+    "url": "https://github.com/pngdeity/opencode-orchestrator/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "prepack": "bun test",
+    "prepublishOnly": "bun test && bun run typecheck && bun run lint"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@opencode/plugin": "2.1.3",
+    "@opentui/core": "^0.9.19",
+    "@opentui/solid": "^0.9.19",
+    "bun-types": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

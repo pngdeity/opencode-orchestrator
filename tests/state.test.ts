@@ -138,7 +138,7 @@ describe("core state machine", () => {
     expect(onTurnCompleted(review, 8)).toBe(review);
   });
 
-  test("classifyServerEvent parses agent selection and execution completion only", () => {
+  test("classifyServerEvent parses agent selection and execution completion events", () => {
     expect(
       classifyServerEvent({
         type: "session.agent.selected",
@@ -153,10 +153,16 @@ describe("core state machine", () => {
     ).toEqual({ kind: "turn_completed", sessionID: "s1" });
     expect(
       classifyServerEvent({
+        type: "session.execution.failed",
+        data: { sessionID: "s1" },
+      }),
+    ).toEqual({ kind: "turn_completed", sessionID: "s1" });
+    expect(
+      classifyServerEvent({
         type: "session.execution.interrupted",
         data: { sessionID: "s1", reason: "user" },
       }),
-    ).toEqual({ kind: "ignore" });
+    ).toEqual({ kind: "turn_completed", sessionID: "s1" });
     expect(classifyServerEvent({ type: "session.idle", data: { sessionID: "s1" } })).toEqual({
       kind: "ignore",
     });

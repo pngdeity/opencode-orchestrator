@@ -272,7 +272,11 @@ export function classifyServerEvent(raw: unknown): ServerEventAction {
   if (raw.type === "session.agent.selected" && typeof raw.data.agent === "string") {
     return { kind: "agent_selected", sessionID, agent: raw.data.agent };
   }
-  if (raw.type === "session.execution.succeeded") {
+  if (
+    raw.type === "session.execution.succeeded" ||
+    raw.type === "session.execution.failed" ||
+    raw.type === "session.execution.interrupted"
+  ) {
     return { kind: "turn_completed", sessionID };
   }
   return { kind: "ignore" };

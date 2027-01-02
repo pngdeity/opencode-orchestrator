@@ -1,6 +1,6 @@
 {
   "name": "@pngdeity/opencode-orchestrator",
-  "version": "0.1.1",
+  "version": "0.5.0",
   "private": false,
   "type": "module",
   "description": "OpenCode V2 plugin for single-session two-phase planner/executor orchestration",
@@ -40,7 +40,8 @@
     "server.ts",
     "tui.tsx",
     "src",
-    "!**/*.test.ts"
+    "!**/*.test.ts",
+    "CHANGELOG.md"
   ],
   "main": "./index.ts",
   "exports": {
@@ -67,6 +68,7 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
+    "scorecard": "bun run src/shell/scorecard-cli.ts",
     "prepack": "bun test",
     "prepublishOnly": "bun test && bun run typecheck && bun run lint"
   },

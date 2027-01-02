@@ -6,35 +6,41 @@ import type {
   ResolvedRoles,
   Result,
   RoleOverrides,
+  SessionState,
 } from "./types.ts";
 
 export const DEFAULT_PRESETS: Record<string, PresetConfig> = {
   budget: {
-    description: "DeepSeek V4 Pro -> DeepSeek V4.1 Flash (lowest cost)",
-    planner: "deepseek/deepseek-v4-pro#high",
+    description: "DeepSeek V4.1 Flash Max -> High (lowest cost)",
+    planner: "deepseek/deepseek-flash#max",
     executor: "deepseek/deepseek-flash#high",
   },
   parity: {
     description: "GPT-6.2 Sol -> DeepSeek V4.1 Flash (parity value sweet spot)",
-    planner: "openai/gpt-6.2-sol#max",
+    planner: "openai/gpt-6.2-sol#high",
     executor: "deepseek/deepseek-flash#high",
   },
   frontier: {
     description: "GPT-6.3 Astra -> GPT-6.2 Sol (maximum non-Anthropic capability)",
-    planner: "openai/gpt-6.3-astra#max",
+    planner: "openai/gpt-6.3-astra#xhigh",
     executor: "openai/gpt-6.2-sol#high",
   },
   "google-1m": {
-    description: "Gemini 4 Carbon -> Gemini Helium (1M flat context, fast executor)",
-    planner: "google/gemini-4-carbon#high",
+    description: "Gemini 4 Neon -> Gemini Helium (1M flat context, fast executor)",
+    planner: "google/gemini-4-neon#high",
     executor: "google/gemini-helium#high",
+  },
+  fast: {
+    description: "GPT-6.2 Sol High -> Medium (same-family low-latency pair)",
+    planner: "openai/gpt-6.2-sol#high",
+    executor: "openai/gpt-6.2-sol#medium",
   },
 };
 
 export const DEFAULT_AGENT = "orchestrator";
 export const DEFAULT_PRESET = "parity";
 export const DEFAULT_MAX_CONSECUTIVE_FAILURES = 2;
-export const DEFAULT_REVIEW_INTERVAL_STEPS = 12;
+export const DEFAULT_REVIEW_INTERVAL_STEPS = 45;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -145,14 +151,37 @@ export function parseConfig(text: string): OrchestratorConfig {
   if (isRecord(parsed.presets)) {
     for (const [name, rawPreset] of Object.entries(parsed.presets)) {
       if (!isRecord(rawPreset)) continue;
-      if (typeof rawPreset.planner !== "string" || typeof rawPreset.executor !== "string") continue;
-      if (!parseModelRef(rawPreset.planner) || !parseModelRef(rawPreset.executor)) continue;
-      const entry: PresetConfig = {
-        planner: rawPreset.planner.trim(),
-        executor: rawPreset.executor.trim(),
-      };
+      const existing = Object.hasOwn(base.presets, name) ? base.presets[name] : undefined;
+      const planner =
+        rawPreset.planner === undefined
+          ? existing?.planner
+          : typeof rawPreset.planner === "string" && parseModelRef(rawPreset.planner)
+            ? rawPreset.planner.trim()
+            : undefined;
+      const executor =
+        rawPreset.executor === undefined
+          ? existing?.executor
+          : typeof rawPreset.executor === "string" && parseModelRef(rawPreset.executor)
+            ? rawPreset.executor.trim()
+            : undefined;
+      if (!planner || !executor) continue;
+      const entry: PresetConfig = { planner, executor };
       if (typeof rawPreset.description === "string" && rawPreset.description.trim().length > 0) {
         entry.description = rawPreset.description.trim();
+      } else if (rawPreset.description === undefined && existing?.description !== undefined) {
+        entry.description = existing.description;
+      }
+      if (
+        typeof rawPreset.reviewIntervalSteps === "number" &&
+        Number.isFinite(rawPreset.reviewIntervalSteps) &&
+        Math.floor(rawPreset.reviewIntervalSteps) >= 0
+      ) {
+        entry.reviewIntervalSteps = Math.floor(rawPreset.reviewIntervalSteps);
+      } else if (
+        rawPreset.reviewIntervalSteps === undefined &&
+        existing?.reviewIntervalSteps !== undefined
+      ) {
+        entry.reviewIntervalSteps = existing.reviewIntervalSteps;
       }
       base.presets[name] = entry;
     }
@@ -190,11 +219,48 @@ export function parseConfig(text: string): OrchestratorConfig {
   if (typeof parsed.sameModelBypass === "boolean") {
     base.sameModelBypass = parsed.sameModelBypass;
   }
+  if (
+    typeof parsed.sessionCostWarnUsd === "number" &&
+    Number.isFinite(parsed.sessionCostWarnUsd) &&
+    parsed.sessionCostWarnUsd > 0
+  ) {
+    base.sessionCostWarnUsd = parsed.sessionCostWarnUsd;
+  }
   if (typeof parsed.disabled === "boolean") {
     base.disabled = parsed.disabled;
   }
 
   return base;
+}
+
+export function resolveEffectiveConfig(
+  config: OrchestratorConfig,
+  state: SessionState,
+): OrchestratorConfig {
+  if (!state.sessionPreset && !state.sessionOverrides) {
+    return config;
+  }
+  const next: OrchestratorConfig = { ...config };
+  if (state.sessionPreset && Object.hasOwn(config.presets, state.sessionPreset)) {
+    next.activePreset = state.sessionPreset;
+    if (!state.sessionOverrides) {
+      delete next.overrides;
+    }
+  }
+  if (state.sessionOverrides) {
+    next.overrides = { ...next.overrides, ...state.sessionOverrides };
+  }
+  return next;
+}
+
+export function resolveReviewIntervalSteps(config: OrchestratorConfig): number {
+  const hasActive = Object.hasOwn(config.presets, config.activePreset);
+  const presetName = hasActive ? config.activePreset : DEFAULT_PRESET;
+  const preset = hasActive ? config.presets[presetName] : config.presets[DEFAULT_PRESET];
+  if (preset?.reviewIntervalSteps !== undefined) {
+    return preset.reviewIntervalSteps;
+  }
+  return config.reviewIntervalSteps;
 }
 
 export function resolveRoles(config: OrchestratorConfig): ResolvedRoles {

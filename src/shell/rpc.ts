@@ -15,6 +15,9 @@ const statusSchema = {
     handoffCount: { type: "number" },
     maxConsecutiveFailures: { type: "number" },
     reviewIntervalSteps: { type: "number" },
+    pendingSwitch: { type: "boolean" },
+    scopedToSession: { type: "boolean" },
+    sessionCostWarnUsd: { type: "number" },
     lastReviewReason: { type: "string" },
     presets: {
       type: "array",
@@ -25,6 +28,7 @@ const statusSchema = {
           description: { type: "string" },
           planner: { type: "string" },
           executor: { type: "string" },
+          reviewIntervalSteps: { type: "number" },
         },
         required: ["name", "description", "planner", "executor"],
         additionalProperties: false,
@@ -69,6 +73,7 @@ export const ORCHESTRATOR_RPC = Rpc.define({
         properties: {
           preset: { type: "string" },
           sessionID: { type: "string" },
+          scope: { type: "string", enum: ["global", "session"] },
         },
         required: ["preset"],
         additionalProperties: false,
@@ -83,6 +88,7 @@ export const ORCHESTRATOR_RPC = Rpc.define({
           executor: { type: "string" },
           clear: { type: "boolean" },
           sessionID: { type: "string" },
+          scope: { type: "string", enum: ["global", "session"] },
         },
         additionalProperties: false,
       },

@@ -11,6 +11,8 @@ import {
   parseConfig,
   parseModelRef,
   resolveConfigPath,
+  resolveEffectiveConfig,
+  resolveReviewIntervalSteps,
   resolveRoles,
   sameModelRef,
   stripComments,
@@ -88,6 +90,111 @@ describe("core config", () => {
     expect(cfg.sameModelBypass).toBe(false);
     expect(cfg.presets.custom?.planner).toBe("openai/gpt-6.2-sol#high");
     expect(cfg.presets.budget?.planner).toBe(DEFAULT_PRESETS.budget?.planner);
+    expect(defaultConfig().reviewIntervalSteps).toBe(45);
+    expect(defaultConfig().presets.parity?.planner).toBe(DEFAULT_PRESETS.parity?.planner);
+  });
+
+  test("every entry in DEFAULT_PRESETS has valid planner, executor, and description", () => {
+    for (const [name, preset] of Object.entries(DEFAULT_PRESETS)) {
+      expect(parseModelRef(preset.planner), `${name}.planner`).not.toBeNull();
+      expect(parseModelRef(preset.executor), `${name}.executor`).not.toBeNull();
+      expect((preset.description ?? "").trim().length, `${name}.description`).toBeGreaterThan(0);
+    }
+  });
+
+  test("parseConfig supports partial preset overlays on built-in presets", () => {
+    const cfg = parseConfig(`{
+      "activePreset": "budget",
+      "presets": {
+        "budget": {
+          "reviewIntervalSteps": 25
+        },
+        "parity": {
+          "executor": "prov-x/custom-exec#low"
+        },
+        "unknown-partial": {
+          "reviewIntervalSteps": 10
+        },
+        "fast": {
+          "planner": "not-a-ref"
+        }
+      }
+    }`);
+    expect(cfg.presets.budget?.planner).toBe(DEFAULT_PRESETS.budget?.planner);
+    expect(cfg.presets.budget?.executor).toBe(DEFAULT_PRESETS.budget?.executor);
+    expect(cfg.presets.budget?.description).toBe(DEFAULT_PRESETS.budget?.description);
+    expect(cfg.presets.budget?.reviewIntervalSteps).toBe(25);
+    expect(resolveReviewIntervalSteps(cfg)).toBe(25);
+
+    expect(cfg.presets.parity?.planner).toBe(DEFAULT_PRESETS.parity?.planner);
+    expect(cfg.presets.parity?.executor).toBe("prov-x/custom-exec#low");
+    expect(cfg.presets.parity?.description).toBe(DEFAULT_PRESETS.parity?.description);
+
+    expect(cfg.presets["unknown-partial"]).toBeUndefined();
+    expect(cfg.presets.fast?.planner).toBe(DEFAULT_PRESETS.fast?.planner);
+  });
+
+  test("parseConfig and resolveReviewIntervalSteps handle per-preset intervals", () => {
+    const cfg = parseConfig(`{
+      "activePreset": "budget",
+      "reviewIntervalSteps": 45,
+      "presets": {
+        "budget": {
+          "planner": "deepseek/deepseek-v4-pro#high",
+          "executor": "deepseek/deepseek-flash#high",
+          "reviewIntervalSteps": 25
+        },
+        "silent": {
+          "planner": "openai/gpt-6.2-sol#high",
+          "executor": "deepseek/deepseek-flash#high",
+          "reviewIntervalSteps": 0
+        },
+        "bad": {
+          "planner": "openai/gpt-6.2-sol#high",
+          "executor": "deepseek/deepseek-flash#high",
+          "reviewIntervalSteps": -3
+        }
+      }
+    }`);
+    expect(resolveReviewIntervalSteps(cfg)).toBe(25);
+    expect(resolveReviewIntervalSteps({ ...cfg, activePreset: "silent" })).toBe(0);
+    expect(resolveReviewIntervalSteps({ ...cfg, activePreset: "bad" })).toBe(45);
+    expect(resolveReviewIntervalSteps({ ...cfg, activePreset: "parity" })).toBe(45);
+    expect(resolveReviewIntervalSteps({ ...cfg, activePreset: "missing" })).toBe(45);
+  });
+
+  test("parseConfig reads sessionCostWarnUsd and resolveEffectiveConfig applies session scope", () => {
+    const cfg = parseConfig(`{
+      "activePreset": "parity",
+      "sessionCostWarnUsd": 2.5,
+      "overrides": { "planner": "openai/gpt-6.3-astra#max" }
+    }`);
+    expect(cfg.sessionCostWarnUsd).toBe(2.5);
+    expect(parseConfig(`{ "sessionCostWarnUsd": -1 }`).sessionCostWarnUsd).toBeUndefined();
+
+    const scopedPreset = resolveEffectiveConfig(cfg, {
+      phase: "planner",
+      executorSteps: 0,
+      consecutiveFailures: 0,
+      handoffCount: 0,
+      sessionPreset: "budget",
+      lastUpdated: 1,
+    });
+    expect(scopedPreset.activePreset).toBe("budget");
+    expect(scopedPreset.overrides).toBeUndefined();
+    expect(cfg.activePreset).toBe("parity");
+
+    const scopedOverride = resolveEffectiveConfig(cfg, {
+      phase: "planner",
+      executorSteps: 0,
+      consecutiveFailures: 0,
+      handoffCount: 0,
+      sessionPreset: "budget",
+      sessionOverrides: { executor: "google/gemini-helium#high" },
+      lastUpdated: 2,
+    });
+    expect(scopedOverride.activePreset).toBe("budget");
+    expect(scopedOverride.overrides?.executor).toBe("google/gemini-helium#high");
   });
 
   test("resolveRoles applies overrides, handles unknown preset, and detects sameModel bypass", () => {
@@ -106,6 +213,17 @@ describe("core config", () => {
 
     base.sameModelBypass = false;
     expect(resolveRoles(base).sameModel).toBe(false);
+
+    const fastCfg = defaultConfig();
+    fastCfg.activePreset = "fast";
+    const fastRoles = resolveRoles(fastCfg);
+    const fastPlanner = parseModelRef(DEFAULT_PRESETS.fast?.planner ?? "");
+    const fastExecutor = parseModelRef(DEFAULT_PRESETS.fast?.executor ?? "");
+    if (!fastPlanner || !fastExecutor) throw new Error("Expected valid fast preset");
+    expect(fastRoles.preset).toBe("fast");
+    expect(fastRoles.planner).toEqual(fastPlanner);
+    expect(fastRoles.executor).toEqual(fastExecutor);
+    expect(fastRoles.sameModel).toBe(false);
   });
 
   test("mergeConfigPatch, validatePresetPatch, and validateRoleOverridesPatch are pure", () => {

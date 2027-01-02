@@ -67,7 +67,7 @@ export async function saveConfigPatchToDisk(
 
   const { config, serialized } = mergeConfigPatch(existingText, patch);
   await mkdir(dirname(configPath), { recursive: true });
-  const tmpPath = `${configPath}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${configPath}.${process.pid}.${crypto.randomUUID()}.tmp`;
   await writeFile(tmpPath, serialized, "utf8");
   await rename(tmpPath, configPath);
   return config;

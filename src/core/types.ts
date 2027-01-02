@@ -10,6 +10,7 @@ export type PresetConfig = {
   description?: string;
   planner: string;
   executor: string;
+  reviewIntervalSteps?: number;
 };
 
 export type RoleOverrides = {
@@ -30,6 +31,7 @@ export type OrchestratorConfig = {
   maxConsecutiveFailures: number;
   reviewIntervalSteps: number;
   sameModelBypass: boolean;
+  sessionCostWarnUsd?: number;
   disabled: boolean;
 };
 
@@ -40,8 +42,14 @@ export type SessionState = {
   activePlan?: string;
   executorSteps: number;
   consecutiveFailures: number;
+  benignFailures?: number;
+  lastFailureSource?: "shell" | "tool";
+  handoffFailures?: number;
   handoffCount: number;
   lastReviewReason?: string;
+  lastWrapUpStep?: number;
+  sessionPreset?: string;
+  sessionOverrides?: RoleOverrides;
   lastUpdated: number;
 };
 
@@ -65,6 +73,15 @@ export type OrchestratorStatusPayload = {
   handoffCount: number;
   maxConsecutiveFailures: number;
   reviewIntervalSteps: number;
+  pendingSwitch?: boolean;
+  scopedToSession?: boolean;
+  sessionCostWarnUsd?: number;
   lastReviewReason?: string;
-  presets: Array<{ name: string; description: string; planner: string; executor: string }>;
+  presets: Array<{
+    name: string;
+    description: string;
+    planner: string;
+    executor: string;
+    reviewIntervalSteps?: number;
+  }>;
 };
